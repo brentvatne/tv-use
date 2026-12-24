@@ -5,6 +5,7 @@ import os
 import time
 from contextlib import contextmanager
 from functools import cached_property
+from pathlib import Path
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, web
 
@@ -216,7 +217,9 @@ class TVRuntime:
 
         @web.middleware
         async def auth(request, handler):
-            if fault := authorize(request):
+            # The remote page is static and holds no token. Its own calls carry the one from its link.
+            page = request.method == "GET" and request.path == "/remote"
+            if not page and (fault := authorize(request)):
                 return web.json_response(fault.result(), status=getattr(fault, "status", 401))
             try:
                 return await handler(request)
@@ -232,6 +235,10 @@ class TVRuntime:
                 )
             except Exception as exc:  # noqa: BLE001 - Keep HTTP failures in the bridge result format.
                 return web.json_response(classify(exc).result())
+
+        async def remote_page(request):
+            return web.FileResponse(Path(__file__).parent / "data" / "remote.html",
+                                    headers={"Cache-Control": "no-cache", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"})
 
         async def status(request):
             # Reads by HA entities are not agent tool calls.
@@ -376,6 +383,7 @@ class TVRuntime:
             app.router.add_post("/api/tool/test_crash_tvpipe", crash_tvpipe)
         app.add_routes(
             [
+                web.get("/remote", remote_page),
                 web.get("/api/discover", discover_tvs),
                 web.get("/api/status", status),
                 web.get("/api/apps", apps),

@@ -149,6 +149,12 @@ Submit the digits once. If a code fails, start a new exchange and wait for a new
 
 Pairing records live in the volume under `/data/tvs/<record ID>/`. Keep the volume to keep the pairings. `docker volume rm` deletes them.
 
+## Use a phone as the remote
+
+Open `http://<bridge>:8765/remote#token=<token>&tv=<name>` on a phone that can reach the bridge, then add it to the Home Screen. Type or dictate a YouTube search to play its first result. The page also has play/pause, Back and volume.
+
+The browser keeps the part after `#` and sends the token only with the page's own calls. Anyone who has the full link can control the TV, so treat it like the token.
+
 ## Connect an agent
 
 Use the Streamable HTTP endpoint `http://127.0.0.1:8765/mcp` and the header `Authorization: Bearer <token>`. For Claude Code, run:
@@ -209,7 +215,7 @@ Linux was not tested. There, `--network host` gives the container the host's own
 
 ### Security
 
-- **Port 8765** needs the token on every route, including `/api/health` and the event socket. With `--insecure-local`, it needs a loopback host name instead.
+- **Port 8765** needs the token on every route, including `/api/health` and the event socket. The one exception is `/remote`, a static page that can do nothing without the token in its link. With `--insecure-local`, it needs a loopback host name instead.
 - **Web pages cannot use port 8765**, even with `--insecure-local`. The server refuses a request whose `Origin` is another site or `null`, a request whose `Sec-Fetch-Site` is `cross-site` or `same-site`, and a POST body that is not `application/json`, or `application/zip` for `/api/bundle`. A web page in a browser cannot send those without the server's permission, and the server gives none. A current browser sends `Sec-Fetch-Site` with every request, even an image load that has no `Origin`. A page on another loopback port counts as `same-site`. The event socket also refuses every `Origin` except the server's own, with the same scheme, host and port. Programs send neither header.
 - **The stage**, port 8766, serves only the bridge's own browser. It requires a random key that changes at each start. Its socket also requires the stage's own origin, and no other page can frame it.
 - **Chromium's debugging port and the page proxy** accept any client on the container's loopback. Bridge networking keeps them inside the container. Host networking exposes them. See [Host networking](#host-networking).

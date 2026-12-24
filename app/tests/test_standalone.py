@@ -497,9 +497,11 @@ def zipped():
 
 
 def routes(app, key):
-    """Every route of the API, with its path parameters filled in."""
+    """Every route of the API, with its path parameters filled in. The static /remote page is not part of it."""
     for resource in app.router.resources():
         info = resource.get_info()
+        if info.get("path") == "/remote":
+            continue
         path = (info.get("path") or info["formatter"]).format(tv=key, name="tv_status")
         for route in resource:
             if route.method != "HEAD":
@@ -907,3 +909,12 @@ async def test_standalone_never_announces_to_supervisor(tmp_path, aiohttp_client
     monkeypatch.setattr(server.ClientSession, "post", post)
     await server.discover("token")
     post.assert_not_called()
+
+
+async def test_remote_page_opens_without_a_token_and_exposes_nothing(tmp_path, aiohttp_client):
+    client = await aiohttp_client(standalone().listeners(receivers(tmp_path))[0][0])
+    page = await client.get("/remote")
+    assert page.status == 200 and page.content_type == "text/html"
+    assert TOKEN not in await page.text()
+    assert (await client.post("/remote", json={})).status == 401
+    assert (await client.post("/api/tool/tv_status", json={})).status == 401
