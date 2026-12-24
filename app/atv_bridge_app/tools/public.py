@@ -19,7 +19,7 @@ from . import link_info, playback_identity
 from .contract import NO_SCREEN, RUN_HELP, SCHEMAS, UNKNOWN, canonical, checked, outcome, public_error, schema
 from ..history import report
 from .sequence import run_sequence
-from .deep_link import confirm_custom_link, link_targets, observed, title_action
+from .deep_link import confirm_custom_link, find_youtube_video, link_targets, observed, title_action
 from .pair import exchange
 from .prompts import prompt_choice
 from .navigation import label, match_app, matches_label, navigate, normal, select_option
@@ -333,6 +333,21 @@ class PublicTools:
                 raise Fault("uncertain", "The screen saver is still active.", "Read tv_look before acting.")
             self.action_evidence.append("Exited screen saver")
         await self.resolve_prompts(system=True)
+        # The TV can report "on" while its screen saver shows, and the screen saver swallows a launch.
+        if self.screen_saver(self.prompt_view):
+            self.prompt_view = None
+            await self.press("menu")
+            for _ in range(12):
+                if not self.screen_saver(await observed(self)):
+                    break
+                await asyncio.sleep(0.25)
+            else:
+                raise Fault("uncertain", "The screen saver is still active.", "Read tv_look before acting.")
+            self.action_evidence.append("Exited screen saver")
+
+    @staticmethod
+    def screen_saver(view):
+        return (((view or {}).get("app") or {}).get("bundle_id")) == "com.apple.IdleScreen"
 
     async def resolve_prompts(self, system=False):
         if not self.ops.state.receiver("remote_pairing"):
@@ -773,9 +788,51 @@ class PublicTools:
             async with self.engine.session() as client:
                 await self.ops.launch(client, template.format(query=quote(query, safe="")))
             return "search_link"
-        await navigate(self.observe, self.press, recipe["search_button"], True)
+        await self.focus_search(match["id"], recipe["search_button"])
         checked(await self.ops.tv_type(query))
+        for _ in range(10):
+            _, items = await self.observe()
+            if any(normal(query) in normal(label(item)) for item in items):
+                break
+            await asyncio.sleep(0.3)
         return "in_app_search"
+
+    async def focus_search(self, app, button):
+        """Focus the app's search keyboard from any screen in the app."""
+        async def typing():
+            return (await self.engine.status()).get("keyboard_focused")
+
+        if await typing():
+            return
+        missing = 0
+        for _ in range(20):
+            view = await self.read_observation()
+            owner = (view.get("app") or {}).get("bundle_id")
+            if owner and owner != app:
+                raise Fault("uncertain", "The app closed before its search opened.", "Read tv_look, then open the app again.")
+            visible = any(normal(label(item)) == normal(button) for item in view["items"])
+            focused = bool(label(view["focused"]))
+            if visible and focused:
+                break
+            if visible:
+                # A Netflix banner takes focus without a label. The tabs are above it.
+                await self.press("up")
+            elif focused:
+                # A title page has no Search button. Read twice, because a loading page has none either.
+                missing += 1
+                if missing % 2 == 0:
+                    await self.press("menu")
+            await asyncio.sleep(0.3)
+        await navigate(self.observe, self.press, button, True)
+        # Netflix opens its keyboard below the Search tab and takes text only once the keyboard has focus.
+        for attempt in range(4):
+            for _ in range(3):
+                if await typing():
+                    return
+                await asyncio.sleep(0.2)
+            if attempt < 3:
+                await self.press("down")
+        raise Fault("no_text_field", "The search keyboard did not take focus.", "Read tv_look and select a text field first.")
 
     async def tv_open(self, app, search=None, path=None, *, require_verified_launch=False):
         """Launch or search an installed app, or follow a menu path. Can wake the TV and ends its bridge presentation.
@@ -888,7 +945,7 @@ class PublicTools:
                 ) from exc
 
             if urlsplit(url).scheme not in ("http", "https"):
-                await confirm_custom_link(self, targets)
+                await confirm_custom_link(self, targets, before)
 
         await launch()
         if await self.resolve_prompts():
@@ -965,11 +1022,13 @@ class PublicTools:
         await self.takeover()
         before = (await self.engine.status()).get("now_playing")
         expected = None
+        if title and normal(app) in ("youtube", "com.google.ios.youtube"):
+            youtube = await find_youtube_video(title)
         if youtube:
             async def after_youtube_launch():
                 # youtube:// links can raise tvOS's "Open in YouTube?" dialog
                 # (seen on tvOS 26.6.1); accessibility text cannot see it.
-                await confirm_custom_link(self, {"com.google.ios.youtube": "YouTube"})
+                await confirm_custom_link(self, {"com.google.ios.youtube": "YouTube"}, before)
                 return await self.resolve_prompts()
 
             result = checked(await self.ops.tv_play_youtube(url=youtube, timeout=self.play_timeout / 2, after_launch=after_youtube_launch))

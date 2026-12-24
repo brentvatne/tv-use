@@ -108,7 +108,8 @@ async def navigate(observe, press, to, select=False, within=None, *, exact=False
             not destination
             or not focus.get("uid")
             or not destination.get("uid")
-            or focus["uid"] == destination["uid"]
+            # A control and its caption can share a label, as in Netflix's profile picker.
+            or focus["uid"] in {i.get("uid") for i in matches if normal(label(i)) == normal(label(destination))}
         )
         if at_target:
             if select:

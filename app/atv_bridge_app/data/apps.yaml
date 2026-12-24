@@ -1,6 +1,6 @@
 default:
   search_button: Search
-  play_buttons: [Play, Watch Now, Resume]
+  play_buttons: [Resume, Play, Watch Now]
 YouTube:
   search_link: "youtube://www.youtube.com/results?search_query={query}"
 Netflix:

@@ -7,10 +7,12 @@ import re
 import subprocess
 from urllib.parse import urlsplit
 
+from aiohttp import ClientError, ClientSession, ClientTimeout
 from PIL import Image, ImageStat
 
 from ..processes import child_env
 from ..state import Fault
+from . import playback_identity
 from .navigation import label, normal
 from .prompts import SERVICES
 
@@ -108,9 +110,22 @@ def confirmed_open_image(png, app_names):
     return any(text == f"open in {caption(name)} open cancel" for name in app_names)
 
 
-async def confirm_custom_link(tools, targets):
+async def confirm_custom_link(tools, targets, before=None):
+    """Accept the Open dialog once. It can appear seconds after the launch, and each new launch stacks another.
+    before is what was playing at launch. It can keep playing behind the dialog."""
     if not targets or not tools.ops.state.receiver("remote_pairing"):
         return
+    clock = asyncio.get_running_loop().time
+    deadline = clock() + min(5, tools.play_timeout)
+    while not await confirm_open(tools, targets) and clock() < deadline:
+        playing = (await tools.engine.status()).get("now_playing") or {}
+        if playing.get("state") == "playing" and playback_identity(playing) != playback_identity(before):
+            return
+        await asyncio.sleep(0.4)
+
+
+async def confirm_open(tools, targets):
+    """Select a focused Open button. Return whether there is nothing left to wait for."""
     view = await observed(tools)
     owner = (view.get("app") or {}).get("bundle_id")
     names = set(targets.values())
@@ -131,12 +146,27 @@ async def confirm_custom_link(tools, targets):
                 confirmed_open_image, base64.b64decode(capture["png"]), names
             )
         except (Fault, ValueError, OSError):
-            return
+            return True
     if confirm:
         await tools.press("select", switching_app=True)
         tools.action_evidence.append(
             "Confirmed the target app’s focused Open button with Select"
         )
+    # The dialog hides the app's labels, so a labelled target app has no dialog over it.
+    return confirm or bool(owner in targets and label(view.get("focused")))
+
+
+async def find_youtube_video(query):
+    """Return the ID of the first YouTube search result, or None."""
+    try:
+        async with ClientSession(timeout=ClientTimeout(total=6)) as http:
+            async with http.get("https://www.youtube.com/results", params={"search_query": query},
+                                headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "en"}) as response:
+                page = await response.text()
+    except (ClientError, TimeoutError):
+        return None
+    found = re.search(r'"videoRenderer":\{"videoId":"([\w-]{11})"', page)
+    return found and found[1]
 
 
 async def observed(tools):

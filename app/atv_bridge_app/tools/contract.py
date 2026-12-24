@@ -258,7 +258,9 @@ INSTRUCTIONS = (
     "Use tv_power for wake or sleep, tv_play for media and deep links, and tv_show for web pages. "
     "Use tv_page_run to call app functions or read and operate the mirrored document with DOM APIs. "
     "TV actions can wake the receiver and dismiss a screen saver or profile prompt. Inspect verified, evidence and screen. "
-    "After uncertain delivery, look before sending further input. Ask before purchases, rentals or upgrades."
+    "After uncertain delivery, look before sending further input. Ask before purchases, rentals or upgrades. "
+    "To open a title without playing it, call tv_open with app and search, then tv_navigate to the title with select. "
+    "To start or resume it, call tv_play with app and title. For YouTube, title can be any search, such as relaxing dog music, and the first result plays. Never enter text letter by letter: when screen.keyboard is true, send it all with tv_remote text."
 )
 PAGE_GUIDE = """Design for a 1920×1080 canvas with body text of at least 28 px. Put index.html at the root of
 inline files or an uploaded ZIP. Use the base64: prefix for binary inline files. On authored pages,
