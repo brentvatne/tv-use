@@ -21,7 +21,7 @@ from ..history import report
 from .sequence import run_sequence
 from .deep_link import confirm_custom_link, find_youtube_video, link_targets, observed, title_action
 from .pair import exchange
-from .prompts import prompt_choice
+from .prompts import SYSTEM, prompt_choice
 from .navigation import label, match_app, matches_label, navigate, normal, select_option
 
 KEY_GAP_MS = 100
@@ -40,6 +40,7 @@ class PublicTools:
         self.wait_timeout = 10
         self.play_timeout = 20
         self.settle_ms = 300
+        self.picker_wait = 2
         self.tool_timeout = TOOL_TIMEOUT
         self.last_screen = UNKNOWN.copy()
         self.last_look = None
@@ -230,7 +231,10 @@ class PublicTools:
                 if name not in ("tv_look", "tv_status", "tv_pair", "tv_sequence", "tv_page_run", "tv_seek", "tv_volume") and not already_off and not stop_only and not guarded_navigation:
                     await self.prepare_action(force=name == "tv_power" and args["on"])
                 kwargs = args | {"_path": navigation_path} if guarded_navigation else args
-                result = await getattr(self, name)(**kwargs)
+                if name in ("tv_play", "tv_open"):
+                    result = await self.launch_past_picker(name, kwargs)
+                else:
+                    result = await getattr(self, name)(**kwargs)
                 if self.action_evidence:
                     result["evidence"][:0] = self.action_evidence
                 if name != "tv_status" and "screen" not in result:
@@ -322,8 +326,28 @@ class PublicTools:
         checked(await self.engine.ready(force=force))
         await self.prepare_ui()
 
+    async def launch_past_picker(self, name, args):
+        """Run a launch. An app can start and play behind the tvOS profile picker, so choose the profile and launch again."""
+        for _ in range(2):
+            result = failure = None
+            try:
+                result = await getattr(self, name)(**args)
+            except Fault as fault:
+                failure = fault
+            screen = (result or {}).get("screen") or await self.snapshot()
+            covered = (screen["app"] or {}).get("id") in SYSTEM and await self.resolve_prompts(system=True)
+            if not covered:
+                if failure:
+                    raise failure
+                return result | {"screen": screen}
+            # A menu path can have changed a setting before the picker appeared. Never repeat it.
+            if args.get("path"):
+                break
+        raise Fault("uncertain", "The tvOS profile picker covered the app.", "Read tv_look, then open the app again.")
+
     async def prepare_ui(self):
-        if self.engine.last_power == "screensaver":
+        exited = self.engine.last_power == "screensaver"
+        if exited:
             await self.press("menu")
             for _ in range(8):
                 if (await self.engine.status())["power"] == "on":
@@ -344,6 +368,16 @@ class PublicTools:
             else:
                 raise Fault("uncertain", "The screen saver is still active.", "Read tv_look before acting.")
             self.action_evidence.append("Exited screen saver")
+            exited = True
+        # The profile picker appears a moment after the screen saver ends.
+        deadline = time.monotonic() + self.picker_wait
+        while exited and not self.chosen_profile() and time.monotonic() < deadline:
+            await asyncio.sleep(0.25)
+            await self.resolve_prompts(system=True)
+
+    def chosen_profile(self):
+        """Return the tvOS profile this call selected, or None."""
+        return next((e.removeprefix("tvOS profile: ") for e in self.action_evidence if e.startswith("tvOS profile: ")), None)
 
     @staticmethod
     def screen_saver(view):
@@ -738,6 +772,8 @@ class PublicTools:
         For example, tv_navigate {"to":"General"}."""
         if ensure_selected:
             return await self.ensure_menu_option(to, within, [] if _path is None else _path)
+        if (profile := self.chosen_profile()) and matches_label({"label": profile}, to, exact):
+            return outcome(f"Selected the {profile} profile.", [], {"path": []})
         previous_value = None
         async def observe_target():
             nonlocal previous_value
