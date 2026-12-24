@@ -537,7 +537,7 @@ class PublicTools:
 
     async def tv_look(self, image=False, max_width=1280):
         """Inspect the UI before acting or after uncertain input. Reads accessibility without waking the TV. Use tv_status for connection health.
-        A verified read returns labels in data.items and focus in screen, or a requested PNG capture. Images take an extra capture and show a tvOS toast.
+        A verified read returns labels in data.items and focus in screen, or a requested PNG capture. Images come from the live screen video when available, or a screenshot that shows a tvOS toast.
         With no default, returns text summaries in data.tvs. For example, tv_look {"image":true}."""
         observation = {"app": None}
         try:
@@ -586,8 +586,8 @@ class PublicTools:
                     "screen_unavailable", f"Screen capture failed. {exc}", "Read tv_look again for a fresh capture."
                 ) from exc
             result["image"] = capture["image"]
-            data.update(toast_visible=True, captured_at=capture["captured_at"])
-            result["evidence"].append("DVT screenshot")
+            data.update(toast_visible=capture["toast_visible"], captured_at=capture["captured_at"])
+            result["evidence"].extend(capture["evidence"])
         return result
 
     async def press(self, key, hold=0, *, switching_app=False):

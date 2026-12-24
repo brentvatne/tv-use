@@ -140,7 +140,7 @@ async def confirm_open(tools, targets):
         try:
             capture = await tools.ops.observer.call("screenshot", max_width=1280)
             tools.action_evidence.append(
-                "Checked the custom-link dialog with one screenshot (tvOS toast)"
+                "Checked the custom-link dialog with one picture of the screen"
             )
             confirm = await asyncio.to_thread(
                 confirmed_open_image, base64.b64decode(capture["png"]), names

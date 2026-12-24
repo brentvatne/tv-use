@@ -36,6 +36,7 @@ from zeroconf import (
 
 from . import accessibility
 from .buttons import ButtonWatch
+from .screen import LiveScreen
 
 
 class ScreenPairingInvalid(Exception):
@@ -52,6 +53,14 @@ class ScreenServiceMissing(ConnectionError):
 
 class ScreenshotFailure(Exception):
     """A fresh DVT capture failed before it could produce an image."""
+
+
+def scaled_png(img, width):
+    if img.width > width:
+        img = img.resize((width, max(1, round(img.height * width / img.width))), Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    return base64.b64encode(out.getvalue()).decode()
 
 
 async def capture_frame(dvt):
@@ -150,6 +159,7 @@ class Observer:
         self.busy = asyncio.Lock()
         self.opening = None
         self.buttons = ButtonWatch(self, emit)
+        self.screen = LiveScreen(self.open_tunnel)
 
     async def open_tunnel(self):
         """Open the tunnel once for every caller.
@@ -305,6 +315,7 @@ class Observer:
                 await prompt
 
     async def close_channels(self):
+        await self.screen.stop()
         try:
             if self.reader:
                 await self.reader.close()
@@ -406,19 +417,17 @@ class Observer:
                 raise FileNotFoundError("Remote Pairing is required")
             width = int(req["max_width"])
             try:
+                async with asyncio.timeout(8):
+                    return {"png": scaled_png(await self.screen.frame(), width), "source": "video"}
+            except Exception as exc:  # noqa: BLE001 - A TV without Apple's developer image has no screen video.
+                logging.info("Screen video unavailable (%s). Taking a screenshot.", type(exc).__name__)
+            try:
                 async with asyncio.timeout(25):
                     rsd = await self.open_tunnel()
                     async with DvtProvider(rsd) as dvt:
                         data = await capture_frame(dvt)
                 with Image.open(io.BytesIO(data)) as img:
-                    if img.width > width:
-                        img = img.resize(
-                            (width, max(1, round(img.height * width / img.width))),
-                            Image.Resampling.LANCZOS,
-                        )
-                    out = io.BytesIO()
-                    img.save(out, "PNG")
-                return {"png": base64.b64encode(out.getvalue()).decode()}
+                    return {"png": scaled_png(img, width), "source": "screenshot"}
             except BaseException:
                 await self.close_channels()
                 raise

@@ -100,7 +100,7 @@ The history is private household data. It is stored only on the Home Assistant h
 
 `{}` reads accessibility without waking the TV. `data.items` contains up to 100 accessible items with `label`, `role`, `value`, `focused` and `selected`. A row can be selected while another row has focus. `selected` is true when the app reports the selected accessibility trait, false when its reported traits omit that bit, and null when the traits are unavailable. Ordinary buttons can also report false. Some apps keep offscreen rows in their accessibility tree. A text-only read can fail on an empty screen or without screen pairing.
 
-`{"image":true,"max_width":1280}` adds a PNG as a separate MCP image. Width defaults to 1280 and accepts integers from 1 to 4096. The result includes `data.captured_at` and `data.toast_visible`. tvOS displays a screenshot toast. Protected video can appear black. Image mode can still succeed if labels are missing.
+`{"image":true,"max_width":1280}` adds a PNG as a separate MCP image. Width defaults to 1280 and accepts integers from 1 to 4096. The result includes `data.captured_at` and `data.toast_visible`. Protected video can appear black. Image mode can still succeed if labels are missing. The picture comes from the TV's live screen video if Apple's developer image is installed on it. Otherwise it is a screenshot, which shows a toast. tvOS draws a red frame around the picture while the video is open. The bridge closes it 20 seconds after the last picture.
 
 ### tv_show
 

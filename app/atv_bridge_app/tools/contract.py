@@ -182,7 +182,7 @@ SCHEMAS = {
         **{"not": {"required": ["search", "path"]}},
     ),
     "tv_look": schema({
-        "image": described(BOOL, "Also capture a PNG. tvOS shows a screenshot toast.", default=False),
+        "image": described(BOOL, "Also return a picture of the screen, from its live video when available. Protected video can look black.", default=False),
         "max_width": described(number(1, 4096), "Maximum PNG width in pixels when image is true.", default=1280),
     }),
     "tv_navigate": schema({

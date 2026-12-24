@@ -92,6 +92,9 @@ def link_info(url):
     return url, {}
 
 
+LAUNCH_SETTLE_S = 0.7
+
+
 def playback_identity(media):
     return tuple((media or {}).get(key) for key in ("state", "title", "artist", "content_identifier"))
 
@@ -302,8 +305,8 @@ class Tools:
             return
         async with self.observer.app_switch():
             yield
-            # The launch acknowledgement precedes the foreground transition.
-            await asyncio.sleep(min(2, self.verify_timeout))
+            # The launch acknowledgement precedes the foreground transition. Callers poll for the app after this.
+            await asyncio.sleep(min(LAUNCH_SETTLE_S, self.verify_timeout))
 
     async def launch(self, client, target):
         async with self.changing_app():
@@ -434,14 +437,15 @@ class Tools:
         return success("typed", ["Keyboard text matched readback"])
 
     async def tv_screenshot(self, max_width=1280):
-        """Capture a scaled PNG for visual checks. tvOS shows a Screenshot Taken toast on each capture."""
+        """Return the screen as a scaled PNG, from its live video or else a screenshot, which shows a tvOS toast."""
         capture = await self.observer.call("screenshot", max_width=max_width)
+        video = capture.get("source") == "video"
         return success(
             "captured",
-            ["DVT screenshot"],
+            ["Live screen video" if video else "DVT screenshot"],
             captured_at=now(),
             drm_black_possible=True,
-            toast_visible=True,
+            toast_visible=not video,
             image={"mimeType": "image/png", "data": capture["png"]},
         )
 
