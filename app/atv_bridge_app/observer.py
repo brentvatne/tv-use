@@ -59,7 +59,8 @@ class ReceiverObserver:
                 if exc.code == "screen_pairing_invalid":
                     self.invalid = True
                     raise
-                if exc.code not in (
+                # Mute is a toggle, so a repeat could undo it.
+                if method == "mute" or exc.code not in (
                     "observer_failed",
                     "observer_unavailable",
                     "screen_service_missing",

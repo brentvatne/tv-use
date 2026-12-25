@@ -15,7 +15,7 @@ from ..live import TAILNET_DNS_FIX
 from ..present.interaction import PageInteraction
 from ..present.remote_input import EXIT_WINDOW_S, EXITS, RemoteInput
 from ..state import Fault, classify, now, reworded
-from . import link_info, playback_identity
+from . import invalid, link_info, playback_identity
 from .contract import NO_SCREEN, RUN_HELP, SCHEMAS, UNKNOWN, canonical, checked, outcome, public_error, schema
 from ..history import report
 from .sequence import run_sequence
@@ -227,7 +227,7 @@ class PublicTools:
                 ):
                     await self.admit(replace)
                 already_off = name == "tv_power" and not args["on"] and (await self.engine.status())["power"] == "off"
-                stop_only = name == "tv_remote" and args.get("keys") == ["stop"]
+                stop_only = name == "tv_remote" and args.get("keys") in (["stop"], ["mute"])
                 if name not in ("tv_look", "tv_status", "tv_pair", "tv_sequence", "tv_page_run", "tv_seek", "tv_volume") and not already_off and not stop_only and not guarded_navigation:
                     await self.prepare_action(force=name == "tv_power" and args["on"])
                 kwargs = args | {"_path": navigation_path} if guarded_navigation else args
@@ -632,6 +632,10 @@ class PublicTools:
         """Send keys, a swipe or text when a labeled target is unavailable. Can wake the TV. Keys go out in one burst and the screen is read once at the end, plus after Home. check_each reads the screen after every key and stops if focus is unreadable. Text checks keyboard readback.
         data.confirmed_keys counts acknowledgments. verified=false means no screen change was seen. On lost delivery inspect screen before sending more.
         Use tv_sequence for checkpointed runs. For example, tv_remote {"keys":["menu"]}."""
+        if keys and "mute" in keys:
+            if list(keys) != ["mute"]:
+                raise invalid("mute must be the only key.")
+            return await self.mute()
         path = []
         view, self.prompt_view = self.prompt_view, None
         screen = await (self.snapshot(view["focused"], False, view) if view else self.snapshot())
@@ -686,6 +690,16 @@ class PublicTools:
             verified,
         )
         return result | ({"screen": screen} if screen else {})
+
+    async def mute(self):
+        try:
+            await self.ops.observer.call("mute")
+        except Fault as exc:
+            if exc.code == "pairing_required":
+                raise
+            raise Fault("uncertain", "The Mute press could not be confirmed.", "Ask whether the sound changed before pressing it again.") from exc
+        return outcome("Mute pressed. It turns the sound off, or back on if it was off.", ["The TV does not report whether it is muted"],
+                       {"keys": ["mute"], "delivered": "confirmed", "confirmed_keys": 1}, False)
 
     async def tv_seek(self, position_s=None, offset_s=None):
         """Seek within the current item. Supply position_s or a signed offset_s in whole seconds.

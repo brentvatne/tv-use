@@ -36,6 +36,7 @@ from zeroconf import (
 
 from . import accessibility
 from .buttons import ButtonWatch
+from .mute import press_mute
 from .screen import LiveScreen
 
 
@@ -412,6 +413,13 @@ class Observer:
             return {"path": str(self.record)}
         if method in ("ax_items", "ax_focused", "ax_running_apps"):
             return await self.read_ax(req)
+        if method == "mute":
+            if not self.record.is_file():
+                raise FileNotFoundError("Remote Pairing is required")
+            await self.screen.stop()  # Closing the sound stream closes every stream.
+            async with asyncio.timeout(15):
+                await press_mute(await self.open_tunnel())
+            return {}
         if method == "screenshot":
             if not self.record.is_file():
                 raise FileNotFoundError("Remote Pairing is required")

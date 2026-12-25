@@ -75,7 +75,7 @@ DIRECTIONS = ["up", "down", "left", "right"]
 TV = described(TEXT, "Receiver name or ID from tv://tvs. Supply it when the target is ambiguous.")
 APP = described(TEXT, "Installed app name or bundle ID from tv://apps.")
 HOLD = "Hold each HID key for this many milliseconds. Media commands require zero."
-KEYS_HELP = "Ordered keys, sent in one burst. The screen is read at the end and after Home. Stop on lost acknowledgment."
+KEYS_HELP = "Ordered keys, sent in one burst. mute turns the sound off or back on and must be the only key. The screen is read at the end and after Home. Stop on lost acknowledgment."
 SHOW = {
     "url": described(TEXT, "Live HTTP(S) page on the public internet, the tailnet (Home Assistant app only; standalone blocks it unless granted) or a destination permitted by page_network_allow."),
     "html": described(TEXT, "Contents of a standalone HTML page."),
@@ -195,7 +195,7 @@ SCHEMAS = {
                                          "ensure_selected": described({"const": True}, "Verify the selected option.")}}}),
     "tv_remote": schema(
         {
-            "keys": described({"type": "array", "minItems": 1, "maxItems": 50, "items": {"enum": list(KEYS)}}, KEYS_HELP),
+            "keys": described({"type": "array", "minItems": 1, "maxItems": 50, "items": {"enum": [*KEYS, "mute"]}}, KEYS_HELP),
             "hold_ms": described(number(0, 10000), HOLD, default=0),
             "text": described(TEXT, "Replace the contents of the focused keyboard field and check readback."),
             "submit": described(BOOL, "Press Select after successful text entry.", default=False),
@@ -254,7 +254,7 @@ INSTRUCTIONS = (
     "Use tv_status for health and pairing, and tv_pair to repair missing access. "
     "Read tv_look before interrupting someone. Use tv_history to learn what people watched and for how long. Use tv_open to launch or search, tv_navigate for a labeled item, "
     "tv_remote for individual keys, text or a swipe, and tv_sequence for repeated work with explicit screen checkpoints. "
-    "Use tv_seek for absolute or relative seeking and tv_volume to set the current output level. "
+    "Use tv_seek for absolute or relative seeking and tv_volume to set the current output level. To mute or unmute, use tv_remote with the key mute, not volume 0. "
     "Use tv_power for wake or sleep, tv_play for media and deep links, and tv_show for web pages. "
     "Use tv_page_run to call app functions or read and operate the mirrored document with DOM APIs. "
     "TV actions can wake the receiver and dismiss a screen saver or profile prompt. Inspect verified, evidence and screen. "
